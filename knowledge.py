@@ -451,7 +451,8 @@ def chat(body,available):
     if not 1<=len(question)<=1000:raise ValueError('请输入 1 至 1000 字的问题')
     if not set(keys)<=set(status()['keys']):raise ValueError('选中的论文尚未完成索引，请稍后再试')
     from agent_flow import run_qa
-    result=run_qa(question,keys,prior,body,models.current())
+    config=None if body.get('compareConditions') is True else models.current()
+    result=run_qa(question,keys,prior,body,config)
     with connect() as con:
         con.execute('INSERT INTO messages(scope,question,result) VALUES (?,?,?)',(scope,question,json.dumps(result,ensure_ascii=False)))
         con.execute('DELETE FROM messages WHERE scope=? AND id NOT IN (SELECT id FROM messages WHERE scope=? ORDER BY id DESC LIMIT 20)',(scope,scope))

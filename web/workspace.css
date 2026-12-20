@@ -1,0 +1,114 @@
+:root{--rail:234px;--ink:#193635;--muted:#58706e;--deep:#076e5e;--teal:#077b68;--paper:#f4f7f6;--line:#dce6e3}
+body{padding-left:var(--rail)}
+main.wrap{width:min(1160px,calc(100% - 80px));padding-top:1px}
+#sidebar{position:fixed;inset:0 auto 0 0;width:var(--rail);height:100dvh;border:0;display:flex;flex-direction:column;padding:28px 16px 18px;background:linear-gradient(170deg,#143b39,#0d302f 65%,#102d2e);color:#fff;overflow:auto;z-index:30;scrollbar-width:thin}
+#sidebar .brand{font-size:22px;letter-spacing:-.6px;gap:9px;color:#fff;margin:0 9px}
+#sidebar .brand img{width:32px;height:32px}
+.brandNote{color:#a5c4bd;font-size:12px;letter-spacing:.16em;margin:2px 0 0 51px}
+#workspaceNav{display:block;margin:0;width:100%;height:auto;order:0}
+#workspaceNav section{margin:24px 0}
+#workspaceNav small{display:block;font-size:11px;color:#96b7b2;margin:0 12px 8px;letter-spacing:.11em}
+#workspaceNav a,#settings{display:flex;align-items:center;justify-content:flex-start;gap:12px;color:#d7e8e4;letter-spacing:.01em;font-weight:450;height:43px;border-radius:9px;padding:0 13px;font-size:14px;margin:3px 0;width:100%}
+#workspaceNav a:hover,#settings:hover{background:#ffffff10;color:white}
+#workspaceNav a.active{background:#235650;color:#edfffa;font-weight:600}
+#workspaceNav a.active svg{color:#83ead0}
+#workspaceNav a.active:after{content:none}
+.railBottom{margin-top:auto;border-top:1px solid #ffffff20;padding-top:16px}
+#sidebar .mode{color:#b6d2c9;margin:0 18px 9px}
+#sidebar .mode i{background:#75e2be;box-shadow:0 0 0 4px #75e2be14}
+#veil,.compactTop{display:none}
+.deskTitle{display:flex;align-items:center;gap:15px;justify-content:space-between;margin:38px 0 24px}
+.deskTitle h1,.projects h1{font-size:30px;line-height:1.3}
+.eyebrow{font-size:11px;font-weight:650;color:var(--deep);letter-spacing:.17em;margin-bottom:6px}
+.deskStats,.deskLinks{display:grid;gap:14px;grid-template-columns:repeat(3,minmax(0,1fr))}
+.deskStats a{display:flex;align-items:center;gap:12px;border:1px solid var(--line);border-radius:13px;background:#fff;padding:15px 20px;font-size:14px;color:var(--muted)}
+.deskStats b{margin-left:auto;font-size:23px;font-variant-numeric:tabular-nums;color:var(--ink)}
+.deskStats svg,.deskPrompt svg,.deskLinks svg{color:var(--teal)}
+.deskPending{margin:22px 0 0;background:#e6f4ef;border-radius:14px;padding:16px 20px 8px}
+.deskPending h2{font-size:16px}
+.deskPending .row a{font-size:13px;color:var(--deep)}
+.deskPending .item{padding:12px 0;background:transparent;border:none;box-shadow:none;margin:0}
+.deskPending .badge{background:white;color:var(--deep)}
+.deskPrompt{display:flex;align-items:center;gap:10px;font-size:18px;font-weight:600;margin:26px 0 12px}
+.deskLead{margin:-10px 0 20px}
+.composer{border-radius:15px;box-shadow:0 5px 20px #243e3710}
+.composer .query>svg{display:none}
+.composer .tools{flex-wrap:wrap}
+.deskLinks{grid-template-columns:repeat(4,minmax(0,1fr));margin-top:26px}
+.deskLinks a{display:flex;align-items:flex-start;flex-direction:column;gap:5px;padding:18px;border-radius:14px;border:1px solid var(--line);margin:0;background:#fff;color:var(--ink)}
+.deskLinks a:first-child{background:linear-gradient(130deg,#ddf4e9,#eff9f6);border-color:#c7e5d9}
+.deskLinks a:nth-child(2) svg{color:#4a68ab}
+.deskLinks a:nth-child(3) svg{color:#9f631f}
+.deskLinks a:nth-child(4) svg{color:#8162a0}
+.deskLinks svg{margin-bottom:7px}
+.deskLinks b{font-size:16px}
+.deskLinks small,.providerStatus small{font-size:13px;color:var(--muted)}
+.deskStats a:hover,.deskLinks a:hover{box-shadow:0 4px 12px #164a4110;border-color:#8fc4b5;transform:translateY(-2px)}
+.deskGrid{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(310px,1fr);align-items:start;gap:20px}
+.deskGrid h2{margin:0 0 12px;font-size:18px}
+.deskGrid .panel,.deskGrid .list,.providerStatus{margin-bottom:20px}
+.deskGrid .panel{padding:21px}
+.deskGrid .step{display:flex;gap:7px;flex-wrap:wrap;align-items:flex-start}
+.deskGrid .step span{flex-basis:100%;overflow-wrap:anywhere}
+.deskGrid .step small{display:none}
+.toolInfo>div{padding:12px 0;border-bottom:1px solid var(--line);font-size:14px}
+.toolInfo code{font-size:12px;color:var(--teal)}
+.toolInfo p,.providerStatus p{margin:6px 0}
+.providerStatus{margin-top:24px}
+.deskGrid .providerStatus h2{margin:0}
+.providerStatus .row,.pagehead,.reporthead{flex-wrap:wrap}
+.compareGuide{padding:16px 20px;border-radius:13px;background:var(--pale);margin-bottom:18px}
+.compareGuide p{font-size:14px;margin:5px 0}
+#shelf .item{margin:0}
+[data-screen=read] .translation{background:#f1f8f5;padding:15px;border-radius:12px}
+@media(max-height:800px){
+ #sidebar{padding-top:19px}
+ #workspaceNav section{margin:16px 0}
+ #workspaceNav a{height:37px}
+}
+@media(max-width:1230px){
+ :root{--rail:209px}
+ main.wrap{width:calc(100% - 48px)}
+ #sidebar{padding-inline:12px}
+ .deskLinks{gap:10px}
+ .deskLinks a{padding:14px}
+ .deskLinks small{font-size:12px}
+ .composer .toolsleft{flex-wrap:wrap}
+ .composer .tools{row-gap:12px}
+ .qaLayout{grid-template-columns:260px minmax(0,1fr)}
+}
+@media(max-width:1050px){
+ body{padding:0}
+ .compactTop{display:flex;align-items:center;gap:12px;padding:12px 22px;position:sticky;top:0;z-index:12;background:#123837;color:white;font-weight:650;letter-spacing:.02em}
+ #menuToggle{width:32px;height:32px}
+ #sidebar{transform:translateX(-101%);visibility:hidden;width:236px}
+ .drawer #sidebar{transform:none;visibility:visible}
+ .drawer #veil{display:block;position:fixed;inset:0;background:#102a2d70;z-index:29;width:100%}
+ .deskTitle{margin-top:22px}
+ .translation{scroll-margin:72px}
+}
+@media(max-width:800px){
+ .deskGrid{grid-template-columns:1fr}
+ .deskLinks{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .deskStats a{padding:12px;gap:6px}
+ .deskStats{gap:8px}
+}
+@media(max-width:760px){
+ main.wrap{width:calc(100% - 32px)}
+ .deskTitle h1,.projects h1{font-size:24px}
+ .deskTitle .primary{padding:0 12px;font-size:14px}
+ .deskStats a{flex-direction:column;align-items:start;font-size:12px}
+ .deskStats svg{display:none}
+ .deskStats b{margin:0;font-size:21px}
+ .deskLinks b{font-size:15px}
+ .deskLinks small{font-size:12px}
+ .deskPending{padding-inline:13px}
+ .deskPending .task{flex-wrap:nowrap}
+ .deskPending .task strong{overflow-wrap:anywhere}
+ .deskGrid>*{min-width:0}
+ .deskGrid .panel{padding:15px}
+ .deskPrompt{margin:20px 0 10px}
+ .pagehead h1{flex-basis:100%}
+ .deskTitle{flex-wrap:wrap}
+ .qaLayout{grid-template-columns:1fr}
+}

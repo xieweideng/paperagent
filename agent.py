@@ -1,7 +1,7 @@
 import csv, io, json, os, re, subprocess, sys, time, zipfile
 from datetime import datetime
 import models, research
-from sources import ROOT, CACHE, DATA, search, digest, pdf_for, datafile, error
+from sources import ASSETS, ROOT, CACHE, DATA, search, digest, pdf_for, datafile, error
 from reader import KINDS, extract
 from pdf_layout import TIMEOUT
 
@@ -9,7 +9,7 @@ OUT=ROOT/'outputs/paper-agent'
 OUT.mkdir(exist_ok=True,parents=True)
 FILES=['review.md','papers.bib','evidence.jsonl','comparison.csv','trace.jsonl','eval_summary.md']
 def read_pdf(path):
-    result=subprocess.run([sys.executable,'--reader' if getattr(sys,'frozen',False) else str(ROOT/'reader.py'),str(path)],capture_output=True,timeout=TIMEOUT,check=True)
+    result=subprocess.run([sys.executable,'--reader' if getattr(sys,'frozen',False) else str(ASSETS/'reader.py'),str(path)],capture_output=True,timeout=TIMEOUT,check=True)
     info=json.loads(result.stdout)
     if info.get('error'):raise ValueError(info['error'])
     return info

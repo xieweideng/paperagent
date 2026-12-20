@@ -1,0 +1,11 @@
+.enPair{display:inline-block;max-width:100%;min-width:0;text-align:left;vertical-align:top;overflow-wrap:anywhere;white-space:normal}
+.enPair .enOriginal{display:inline;white-space:normal;overflow-wrap:anywhere}
+.enPair .zhLine{display:block;white-space:normal;overflow-wrap:anywhere;color:#076e60;font-size:.96em;line-height:1.58;font-weight:500;margin:4px 0 3px;padding-left:10px;border-left:2px solid #8acdbb;letter-spacing:normal}
+.enPair .zhLine .pending,.enPair .unavailable{color:#657e7b;font-size:12px;font-weight:400}
+h1 .enPair .zhLine,h2 .enPair .zhLine,h3 .enPair .zhLine{font-size:.82em;margin-top:7px}
+.sourceRow strong:has(.enPair),.passage strong:has(.enPair),.passage p:has(.enPair),.candidate p:has(.enPair),.item strong:has(.enPair){display:block;white-space:normal;overflow:visible;overflow-wrap:anywhere;-webkit-line-clamp:unset}
+.sourceRow .zhLine,.suggest .zhLine,small .zhLine{border:0;padding:0;font-size:12px;margin:2px 0}
+.suggest button:has(.enPair){border-radius:10px;white-space:normal}
+.bubble .zhLine{color:inherit}
+.detailTable td:has(.enPair),.detailTable th:has(.enPair){white-space:normal;min-width:130px}
+.bilingualHint{display:flex;align-items:center;gap:6px;line-height:1.6;font-size:12px;color:var(--deep);margin:9px 0 13px}

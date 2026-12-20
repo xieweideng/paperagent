@@ -6,7 +6,7 @@ from urllib.parse import urlsplit,parse_qs
 from datetime import datetime
 from agent import OUT, FILES, run
 import knowledge, models, research, publishing, zotero_local, insights, close_reading
-import agent_flow, agent_tasks
+import agent_flow, agent_tasks, translation, projects, sources, inline_zh
 from sources import ASSETS, ROOT, DATA, CACHE, SOURCES, MAX_SIZE, digest, datafile, error, expand, merge, score
 from examples import EXAMPLES
 
@@ -87,7 +87,7 @@ def catalog():
         removed=knowledge.removed_keys()
         visible=[paper for key,paper in papers.items() if key not in removed]
         trash=[paper for key,paper in papers.items() if key in removed]
-        return dict(examples=[dict(id=x,title=t,desc=d) for x,t,d,_ in EXAMPLES],runs=runs,papers=visible,libraryTrash=trash,baselineQuery=True,qaVersion='3.5',insights=True,researchFlow=True,historyDeletion=True,visualEvidence=True,agentFlow=True,tasks=[dict(id=k,status=v['status'],label=v.get('label',''),agent=v.get('agent',False)) for k,v in list(JOBS.items()) if v['status'] in ('working','paused','saving','selecting') or v.get('agent') and v['status']=='error'],**models.public())
+        return dict(examples=[dict(id=x,title=t,desc=d) for x,t,d,_ in EXAMPLES],runs=runs,papers=visible,libraryTrash=trash,scholar=sources.scholar_status(),projects=True,baselineQuery=True,compareConditions=True,qaVersion='3.5',insights=True,researchFlow=True,historyDeletion=True,visualEvidence=True,agentFlow=True,tasks=[dict(id=k,status=v['status'],label=v.get('label',''),agent=v.get('agent',False)) for k,v in list(JOBS.items()) if v['status'] in ('working','paused','saving','selecting') or v.get('agent') and v['status']=='error'],**models.public())
 
 def entries(keys=None):
     loaded={}
@@ -354,14 +354,18 @@ def job(i,b,config,selection=None):
             src='本地 PDF'
             items=[]
             seen=set()
+            total=0
             for f in b['files']:
                 raw=base64.b64decode(f['data'],validate=True)
                 if len(raw)>MAX_SIZE or not raw.startswith(b'%PDF-'):raise ValueError('请上传不超过 32 MB 的有效 PDF')
+                total+=len(raw)
+                if total>64*1024*1024:raise ValueError('PDF 合计不能超过 64 MB')
                 name=digest(raw)+'.pdf'
                 if name in seen:continue
                 seen.add(name)
                 (CACHE/name).write_bytes(raw)
                 items.append(dict(title=f['name'][:200],local=name,authors=[],source=src))
+            state['importCount']=len(items)
             topic=topic or items[0]['title']+(' 等文献对比' if len(items)>1 else '')
         elif b.get('select'):
             src='文献库'
@@ -470,6 +474,13 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get('Host') not in HOSTS:return self.reply({},403)
         path=urlsplit(self.path).path
         try:
+            if re.fullmatch(r'/project/[a-f0-9]{32}/[a-f0-9]{32}\.pdf',path):
+                _,_,ident,key=path.split('/')
+                return self.reply(projects.pdf(ident,key[:-4]),mime='application/pdf')
+            if re.fullmatch(r'/project/[a-f0-9]{32}/[0-9]{1,6}\.(md|csv)',path):
+                _,_,ident,name=path.split('/')
+                n,fmt=name.split('.')
+                return self.reply(projects.export(ident,int(n),fmt),mime='application/octet-stream',filename='review-'+name)
             if path=='/api/version':return self.reply({'app':'Paper Agent','version':4,'release':'4.0.0','agentGraph':'LangGraph'})
             if path=='/api/zotero':
                 try:return self.reply({'items':zotero_local.listing()})
@@ -533,6 +544,31 @@ class Handler(BaseHTTPRequestHandler):
             if not 0<size<92*1024*1024:raise ValueError('请求过大，文件总计请控制在 64 MB 内')
             b=json.loads(self.rfile.read(size))
             if not isinstance(b,dict):raise ValueError()
+            if self.path=='/api/inline-zh':
+                try:return self.reply({'translations':inline_zh.translate(b.get('texts'))})
+                except ValueError:return self.reply({'error':'请缩短翻译片段'},400)
+                except Exception:return self.reply({'error':'本机英译中模型未就绪'},503)
+            if self.path=='/api/scholar-settings':
+                return self.reply(sources.scholar_settings(b['key']))
+            if self.path=='/api/projects':
+                try:return self.reply(projects.execute(b,entries))
+                except (ValueError,FileNotFoundError) as exc:
+                    return self.reply({'error':str(exc)[:160] if isinstance(exc,ValueError) else '项目或文件不存在'},400)
+                except Exception:return self.reply({'error':'项目处理失败，请检查文件或刷新重试'},500)
+            if self.path=='/api/translate':
+                try:
+                    papers=display_record(record(b.get('id')))['papers']
+                    i=b.get('paper')
+                    if type(i)!=int or not 0<=i<len(papers) or papers[i].get('purged'):
+                        raise ValueError('文献不可用')
+                    result=translation.run(papers[i],b)
+                except ValueError as exc:
+                    return self.reply({'error':str(exc)[:150]},400)
+                except Exception:
+                    return self.reply({'error':'翻译失败，原文和研读结果未改动'},500)
+                if isinstance(result,bytes):
+                    return self.reply(result,mime='application/pdf',filename=f'paper-{i+1}-dual.pdf')
+                return self.reply(result)
             if self.path in ('/api/settings','/api/chat','/api/index'):
                 try:
                     if self.path=='/api/settings':return self.reply(models.settings(b))

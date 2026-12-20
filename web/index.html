@@ -7,18 +7,28 @@
 <link rel="icon" href="/logo.svg">
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/assistant.css">
+<link rel="stylesheet" href="/workspace.css">
+<link rel="stylesheet" href="/bilingual.css">
 <script defer src="/icons.js"></script>
 <script defer src="/assistant.js"></script>
 <script defer src="/workflow.js"></script>
 <script defer src="/insights.js"></script>
 <script defer src="/visuals.js"></script>
+<script defer src="/projects.js"></script>
+<script defer src="/workspace.js"></script>
 <script defer src="/app.js"></script>
+<script defer src="/bilingual.js"></script>
 </head>
 <body>
-<header><div class="wrap top">
+<div class="compactTop"><button id="menuToggle" aria-label="切换导航" aria-controls="workspaceNav" aria-expanded="false"></button><a href="#home">Paper Agent</a></div>
+<button id="veil" aria-label="关闭导航"></button>
+<header id="sidebar">
 <a class="brand" href="#home"><img src="/logo.svg" alt="">Paper Agent</a>
-<nav><a href="#home">工作台</a><a href="#library">文献库</a><a href="#chat">论文问答</a><a href="#history">研读历史</a></nav>
-<div class="spacer"></div><button class="mode" data-act="settings"><i></i><span id="mode">本地模式</span></button><span class="sep"></span><button class="icon" data-act="settings" aria-label="设置" id="settings"></button>
+<div class="brandNote">个人科研助理</div>
+<nav id="workspaceNav" aria-label="主导航"></nav>
+<div class="railBottom">
+<button class="mode" data-act="settings"><i></i><span id="mode">本地模式</span></button>
+<button data-act="settings" id="settings">模型与系统设置</button>
 </div></header>
 <main id="app" class="wrap"></main>
 <dialog id="dialog"></dialog>

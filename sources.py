@@ -22,7 +22,9 @@ class Redirect(http.HTTPRedirectHandler):
         if not allowed(newurl): raise ValueError('未受支持的下载地址')
         return super().redirect_request(req,fp,code,msg,headers,newurl)
 def fetch(u,timeout=12,headers=None):
-    req=http.Request(u,headers={'User-Agent':'PaperAgent/1.0 (local academic reader)',**(headers or {})})
+    req=http.Request(u,headers={'User-Agent':'PaperAgent/1.0 (local academic reader)'})
+    for name,value in (headers or {}).items():
+        req.add_unredirected_header(name,value)
     with http.build_opener(Redirect).open(req,timeout=timeout) as resp:
         b=resp.read(MAX_SIZE+1)
         if len(b)>MAX_SIZE: raise ValueError('文件超过 32 MB')
@@ -74,10 +76,95 @@ def crossref(q,n):
         if not x.get('title'):continue
         result.append(dict(title=clean(x['title'][0]),authors=[clean(a.get('given','')+' '+a.get('family',a.get('name',''))) for a in x.get('author',[])],doi=x['DOI'],year=x.get('published',{}).get('date-parts',[[None]])[0][0],url=x['URL'],abstract=clean(x.get('abstract')),source='Crossref'))
     return result
+class ScholarError(ValueError):
+    """Only safe, fixed messages may reach the task log."""
+
+
+_s2_lock=threading.Lock()
+_s2_next=0.
+_s2_cooldown=0.
+_s2_session=''
+
+
+def scholar_settings(key):
+    global _s2_session,_s2_cooldown
+    if not isinstance(key,str) or len(key)>512 or (key and not re.fullmatch(r'[!-~]+',key)):
+        raise ValueError('密钥格式无效')
+    with _s2_lock:
+        if key!=_s2_session:
+            _s2_session=key
+            _s2_cooldown=0.
+    return scholar_status()
+
+
+def scholar_status():
+    return dict(configured=bool(_s2_session or os.getenv('S2_API_KEY','').strip()),
+                session=bool(_s2_session),cooldown=max(0,int(_s2_cooldown-time.monotonic()+.99)))
+
+
+def _retry_delay(headers):
+    value=(headers or {}).get('Retry-After','')
+    try:
+        return max(2,int(value))
+    except (TypeError,ValueError):
+        from email.utils import parsedate_to_datetime
+        try:return max(2,int(parsedate_to_datetime(value).timestamp()-time.time())+1)
+        except (TypeError,ValueError,OverflowError,AttributeError):return 2
+
+
+def _scholar_request(endpoint):
+    global _s2_next,_s2_cooldown
+    with _s2_lock:
+        key=_s2_session or os.getenv('S2_API_KEY','').strip()
+        if key and not re.fullmatch(r'[!-~]+',key):
+            raise ScholarError('S2_API_KEY 格式无效，请检查检索设置')
+        delay=scholar_status()['cooldown']
+        if delay:raise ScholarError(f'HTTP 429 限流冷却中，{delay} 秒后再试')
+        for attempt in range(2):
+            time.sleep(max(0,_s2_next-time.monotonic()))
+            _s2_next=time.monotonic()+1.1
+            try:
+                return fetch(endpoint,timeout=8,headers={'x-api-key':key} if key else {})
+            except HTTPError as exc:
+                status=exc.code
+                delay=_retry_delay(exc.headers)
+                exc.close()
+                if status in (401,403):
+                    raise ScholarError(f'HTTP {status}，请检查 Semantic Scholar 密钥及权限') from None
+                if status not in (429,500,502,503,504):
+                    raise ScholarError(f'检索请求失败 · HTTP {status}') from None
+                if attempt or delay>5:
+                    if status==429:
+                        delay=max(delay,45)
+                        _s2_cooldown=time.monotonic()+delay
+                        raise ScholarError(f'HTTP 429 限流，{delay} 秒后再试或检查检索密钥') from None
+                    raise ScholarError(f'服务暂时不可用 · HTTP {status}') from None
+                _s2_next=time.monotonic()+delay
+            except OSError:
+                if attempt:raise ScholarError('连接失败或超时，已重试一次') from None
+                _s2_next=time.monotonic()+2
+
+
 def scholar(q,n):
-    key=os.getenv('S2_API_KEY')
-    b=fetch('https://api.semanticscholar.org/graph/v1/paper/search?'+url.urlencode(dict(query=q,fields='title,authors,year,abstract,externalIds,openAccessPdf,url,citationCount',limit=n)),headers={'x-api-key':key} if key else {})
-    return [dict(title=x['title'],authors=[a['name'] for a in x['authors']],year=x['year'],abstract=x.get('abstract') or '',doi=x['externalIds'].get('DOI'),arxiv=x['externalIds'].get('ArXiv'),pdf=(x.get('openAccessPdf') or {}).get('url'),url=x['url'],source='Semantic Scholar',cited=x.get('citationCount')) for x in json.loads(b)['data']]
+    endpoint='https://api.semanticscholar.org/graph/v1/paper/search?'+url.urlencode(dict(
+        query=q,fields='title,authors,year,abstract,externalIds,openAccessPdf,url,citationCount',limit=n))
+    try:
+        payload=json.loads(_scholar_request(endpoint))
+    except (json.JSONDecodeError,UnicodeDecodeError):
+        raise ScholarError('服务返回无法解析的数据') from None
+    if not isinstance(payload,dict) or not isinstance(payload.get('data'),list):
+        if isinstance(payload,dict) and payload.get('total')==0:return []
+        raise ScholarError('服务返回缺少论文列表')
+    papers=[]
+    for x in payload['data']:
+        if not isinstance(x,dict) or not isinstance(x.get('title'),str) or not x['title'].strip():continue
+        ids=x.get('externalIds') or {}
+        link=x.get('openAccessPdf') or {}
+        papers.append(dict(title=x['title'],authors=[a['name'] for a in x.get('authors') or [] if isinstance(a,dict) and a.get('name')],
+             year=x.get('year'),abstract=x.get('abstract') or '',doi=ids.get('DOI'),arxiv=ids.get('ArXiv'),
+             pdf=link.get('url'),url=x.get('url') or '',source='Semantic Scholar',cited=x.get('citationCount')))
+    return papers
+
 arxiv_lock=threading.Lock()
 last_arxiv=0
 def arxiv(q,n):
@@ -141,7 +228,9 @@ def search(q,source,n,year,log):
             try:
                 groups[key]=future.result()
                 log('检索',key+' · '+str(len(groups[key]))+' 条')
-            except Exception as exc:log('检索',key+' · '+error(exc),True)
+            except Exception as exc:
+                if isinstance(exc,ScholarError) and source=='Semantic Scholar':raise
+                log('检索',key+' · '+error(exc),True)
     items=[p for k in targets for p in groups.get(k,[])]
     if source=='综合检索':
         cached=[p for p in library() if score(q,p)>=0.8]

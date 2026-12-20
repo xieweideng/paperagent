@@ -59,22 +59,37 @@ async function workflowAction(act,b){
   if(state.status==='cancelled')notice('已取消研读')
  }
 }
+const selectionDrafts=new Map()
 async function working(id,serial){
  while(serial===token){
   const state=await api('jobs/'+id)
   if(serial!==token)return
-  if(state.status==='selecting'&&!$('#candidates')){
-   app.innerHTML='<section class="panel processing"><h2>确认选文</h2><p>从候选列表中选择最多 '+state.selectionLimit+' 篇进入研读。</p>'
-    +'<div id="candidates">'+state.candidates.map((p,i)=>'<label class="item candidate"><input type="checkbox" value="'+p.id+'" '+(i<state.selectionLimit?'checked':'')+'><div class="flex"><strong>'+esc(p.title)+'</strong><small>'+esc([p.year,p.discovery,p.reason].filter(Boolean).join(' · '))+'</small>'+(p.abstract?'<p>'+esc(p.abstract)+'</p>':'')+'</div></label>').join('')+'</div><div class="row wraprow">'
-    +btn('confirm-papers','确认并研读','Check','primary','data-id="'+id+'" data-limit="'+state.selectionLimit+'"')+btn('cancel','取消任务','','secondary','data-id="'+id+'"')+'</div>'+traceHTML(state.trace)+'</section>'
+  if(state.status==='selecting'&&$('#candidates')?.dataset.job!==id){
+   const saved=selectionDrafts.get(id)
+   app.innerHTML='<section class="panel processing"><h2>确认选文</h2><p>共 '+state.candidates.length+' 篇候选，请选择 1 至 '+state.selectionLimit+' 篇。</p><div class="bilingualHint">标题优先翻译，摘要随后显示 · 简中机译仅供参考，原文保留</div>'
+    +'<div id="candidates">'+state.candidates.map((p,i)=>'<label class="item candidate"><input type="checkbox" value="'+p.id+'" '+((saved?saved.has(String(p.id)):i<state.selectionLimit)?'checked':'')+'><div class="flex"><strong>'+esc(p.title)+'</strong><small>'+esc([p.year,p.discovery,p.reason].filter(Boolean).join(' · '))+'</small>'+(p.abstract?'<p>'+esc(p.abstract)+'</p>':'')+'</div></label>').join('')+'</div><div class="row wraprow">'
+    +btn('confirm-papers','确认并研读','Check','primary','data-id="'+id+'" data-limit="'+state.selectionLimit+'"')+btn('cancel','取消任务','','secondary','data-id="'+id+'"')+'</div><a class="textLink" href="#activity/'+id+'">查看工具调用与执行轨迹 →</a>'+traceHTML(state.trace)+'</section>'
+   const candidates=$('#candidates'),confirm=$('[data-act=confirm-papers]')
+   candidates.dataset.job=id
+   const sync=()=>{
+    const checked=new Set($$('#candidates input:checked').map(el=>el.value))
+    selectionDrafts.set(id,checked)
+    confirm.disabled=!checked.size||checked.size>state.selectionLimit
+    confirm.textContent='确认并研读（'+checked.size+' / '+state.selectionLimit+'）'
+   }
+   candidates.onchange=sync
+   sync()
   }
   if(state.status==='selecting'){await new Promise(resolve=>setTimeout(resolve,650));continue}
+  selectionDrafts.delete(id)
   if(state.status==='done'){location.replace('#run/'+id+(state.view?'/'+state.view:''));return}
   const failed=state.status==='error',paused=state.status==='paused',cancelled=state.status==='cancelled'
   const title=failed?'研读未完成':cancelled?'研读已取消':paused?'研读已暂停':state.status==='saving'?'正在保存报告…':'正在研读论文…'
   const hint=failed?state.error:cancelled?'不会再生成报告。已发出的网络请求可能仍在结束。':paused?(state.message||'当前操作结束后暂停。点击继续可恢复研读。'):'可暂时离开，稍后从研读历史查看进度。'
   const controls=(['working','paused'].includes(state.status)||failed&&state.agent)?btn(paused||failed?'resume':'pause',paused||failed?'继续研读':'暂停','','secondary',`data-id="${id}"`)+btn('cancel','取消任务','','secondary',`data-id="${id}"`):''
-  const content=`<section class="panel processing"><h2>${icon(failed?'CircleAlert':paused||cancelled?'Clock3':'LoaderCircle',23)}${title}</h2><p>${esc(hint)}</p><div class="row jobActions">${controls}<a class="secondary" href="#home">返回工作台</a></div>${traceHTML(state.trace)}</section>`
+  const restore=failed&&importDraft?.id===id?'<a class="primary" href="#home/restore">检查文件并重试</a>':''
+  const progress=state.importCount&&!failed&&!paused&&!cancelled?'<p role="status">本地导入 · '+Number(state.importCount)+' 份 PDF · '+(state.status==='saving'?'保存报告':'解析正文并提取证据')+'</p>':''
+  const content=`<section class="panel processing"><h2>${icon(failed?'CircleAlert':paused||cancelled?'Clock3':'LoaderCircle',23)}${title}</h2>${progress}<p>${esc(hint)}</p><div class="row jobActions">${restore}${controls}<a class="secondary" href="#home">返回工作台</a></div>${traceHTML(state.trace)}</section>`
   if(app.dataset.live!==content||!$('.processing')){app.innerHTML=content;app.dataset.live=content}
   if(cancelled||failed&&!state.agent)return
   await new Promise(resolve=>setTimeout(resolve,550))

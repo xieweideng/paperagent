@@ -112,3 +112,11 @@ dialog a[download]{padding:10px 2px}
 .knowledgeNote div{margin-top:5px}
 .upgrade{margin:-10px 0 12px}
 .upgrade a:hover{text-decoration:underline}
+
+.conditionToggle{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--deep);margin-bottom:8px}
+.conditionReport{margin:12px 0;font-size:14px}
+.conditionReport .tablewrap{margin-top:8px;overflow:auto}
+.conditionReport table{width:100%;min-width:440px;table-layout:fixed}
+.conditionReport th:first-child{width:90px}
+.conditionReport td,.conditionReport th{white-space:normal;overflow-wrap:anywhere;padding:7px}
+.conditionReport .ref{white-space:nowrap}

@@ -325,3 +325,32 @@ h2{font-size:18px}
 @media(max-width:540px){
  .trash-buttons{flex-direction:column;align-items:flex-end}
 }
+
+#importStatus:not(:empty){padding:8px 12px;margin:8px 0;background:var(--pale);color:var(--deep);border-radius:9px;font-size:14px;overflow-wrap:anywhere}
+#importStatus .secondary{margin-left:8px}
+.composer[aria-busy=true] #importStatus{border-left:3px solid var(--teal)}
+.pagehead button:disabled{cursor:not-allowed}
+#collection>.empty{flex-wrap:wrap;text-align:center;padding-bottom:16px}
+#collection>.empty+.secondary{display:flex;width:fit-content;margin:0 auto 28px}
+.translation input[type=text]{padding:6px 10px;border:1px solid var(--line);border-radius:8px;max-width:100%}
+.translation .dual a{color:var(--deep);text-decoration:underline}
+.translation [lang=zh-CN]{color:var(--deep);margin-top:6px}
+
+.projectEntry{padding:15px 20px;margin:18px 0;border-radius:12px;color:var(--deep);background:var(--pale);flex-wrap:wrap}
+.projectEntry span,.projects small{font-size:13px;color:var(--muted)}
+.projects .panel{margin:18px 0}
+.projects details{padding:12px 0;border-top:1px solid var(--line)}
+.projects summary{font-weight:600;color:var(--deep)}
+.projects input[type=text],.projects select{padding:10px;border:1px solid var(--line);border-radius:9px;background:white}
+.projects input[type=text]{flex:1;min-width:0;width:100%;margin:6px 0}
+.projects input[type=file]{max-width:100%}
+.projectChoices{max-height:300px;overflow:auto;margin:12px 0}
+.projectChoices .row,.projectPaper,.projects article{padding:12px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.projects[aria-busy=true] button{cursor:wait;opacity:.65}
+.projects .tablewrap{overflow:auto;max-height:67vh}
+.projects td,.projects th{min-width:210px;max-width:300px;white-space:normal;overflow-wrap:anywhere;vertical-align:top}
+.projects th{position:sticky;top:0;background:var(--paper);z-index:1}
+.projects tr th:first-child{left:0;min-width:90px;width:90px;z-index:2}
+.projects thead th:first-child{z-index:3}
+.projects small{display:block}
+.projects li{overflow-wrap:anywhere}

@@ -1,6 +1,7 @@
 """Persistent, bounded research StateGraph and evidence-grounded QA graph."""
 from __future__ import annotations
 import json
+import os
 import re
 import time
 from datetime import datetime
@@ -13,6 +14,8 @@ from langgraph.checkpoint.sqlite import SqliteSaver
 import agent, agent_tools, agent_model, domains, knowledge, models, research, sources
 from close_reading import key_passages
 from questions import plan as question_plan
+import evidence_packet
+import comparison_route as comparison
 
 MAX_SEARCH_ROUNDS=3
 MAX_SEARCH_CALLS=7
@@ -172,7 +175,8 @@ def _plan(state,ctx):
 def _search(state,ctx):
     found=list(state.get('found',[]))
     searched=list(state.get('searched',[]))
-    for action in state['queries']:
+    actions=list(state['queries'])
+    for action in actions:
         ctx.check()
         try:
             if action['provider']=='本地文献' and ctx.library:
@@ -184,6 +188,13 @@ def _search(state,ctx):
             for paper in new:
                 if paper.get('title'):found.append(dict(paper,discovery=action['provider']+' · '+action['query'][:120]))
             ctx.log('工具检索',f"{action['provider']} · {len(new)} 篇")
+        except sources.ScholarError as exc:
+            ctx.log('工具检索','Semantic Scholar · '+sources.error(exc),True)
+            if state['source']=='综合检索' and len(actions)+len(state.get('searched',[]))<MAX_SEARCH_CALLS:
+                fallback=dict(query=action['query'],provider='Crossref')
+                if fallback not in actions and fallback not in searched:
+                    actions.append(fallback)
+                    ctx.log('替代检索','改查 Crossref · '+action['query'][:180])
         except (ValueError,OSError,KeyError) as exc:ctx.log('工具检索',f"{action['provider']} · {sources.error(exc)}",True)
         searched.append(action)
     return dict(found=sources.merge(found,_base_query(state['topic']),60,state['year']),
@@ -228,6 +239,10 @@ def _after_evaluation(s):
 
 def _expand(state,ctx):
     candidates=state.get('candidates',[])
+    if not candidates and state['source']=='Semantic Scholar' and not state.get('found'):
+        failure=next((t['detail'] for t in reversed(ctx.trace)
+                      if t['step']=='工具检索' and t.get('warning') and t['detail'].startswith('Semantic Scholar')),None)
+        if failure:raise ValueError(failure+'。可切换到综合检索。')
     if not candidates:raise ValueError('未找到符合研究主题的候选论文，请调整关键词')
     if state['source'] in ('综合检索','OpenAlex'):
         seed=next((p for p in candidates if p.get('oa') or p.get('doi') or p.get('arxiv')),None)
@@ -336,6 +351,11 @@ def validate_claims(claims,evidence):
         result.append(dict(text=data['text'],refs=list(dict.fromkeys(refs))))
     return result
 
+def _packed_evidence_enabled():
+    # Phase 1 opt-in: old local provider fixtures can keep exercising legacy JSON.
+    return os.getenv('PAPER_PACK_EVIDENCE','') == '1'
+
+
 def _draft(state,ctx):
     if not state.get('model') or not ctx.llm or not state['evidence']:
         return dict(draft=agent.local_review(state['parsed']),modelUsed=False,draftInsufficient=False)
@@ -350,12 +370,21 @@ def _draft(state,ctx):
                 if pos<len(group) and len(compact)<60:
                     c=group[pos]
                     compact.append({**c,'quote':c['quote'][:800]})
+        base=dict(topic=state['topic'],domain=domains.LABELS[state['domain']],kind='章节原文',
+                  feedback=state.get('issues',[]),previous=state.get('accepted',[]),
+                  reflectionRound=state.get('reflectionRound',0))
+        payload=dict(base,evidence=compact)
+        if _packed_evidence_enabled():
+            packed=evidence_packet.draft_packet(base,recent,compact)
+            ctx.log('证据上下文',f'研读 JSON UTF-8 字节（非 token）：{evidence_packet.size(payload)} → '
+                f'{evidence_packet.size(packed.payload)}；预算跳过 {packed.omitted} 条；'
+                f'覆盖 {len({r["paper"] for r in packed.payload["evidence"]})}/{len(by_paper)} 篇')
+            if not packed.payload['evidence']:
+                raise ValueError('没有证据能完整放入上下文预算')
+            payload=packed.payload
         reply=ctx.typed(Answer,'根据可核实证据生成中文研究报告。逐条引用给出的证据编号，'
-            '区分论文贡献、评测和其他工作。无法支持的结论留空。需要补查时返回具体检索词。',
-            dict(topic=state['topic'],domain=domains.LABELS[state['domain']],kind='章节原文',
-                 feedback=state.get('issues',[]),previous=state.get('accepted',[]),reflectionRound=state.get('reflectionRound',0),
-                 evidence=compact),3500)
-        draft=validate_claims(reply.answers,compact)
+            '区分论文贡献、评测和其他工作。无法支持的结论留空。需要补查时返回具体检索词。',payload,3500)
+        draft=validate_claims(reply.answers,payload['evidence'])
         ctx.log('AI 研读',f'生成 {len(draft)} 条待核查结论')
         return dict(draft=draft,draftInsufficient=reply.insufficient or not draft,
                     searchQuery=reply.searchQuery[:240],modelUsed=True)
@@ -369,8 +398,17 @@ def _audit_claims(ctx,claims,evidence):
     if not checked:return [],[]
     rows=[dict(index=i,text=claim['text'],evidence=[by_id[x] for x in claim['refs']])
           for i,claim in enumerate(checked)]
-    audit=ctx.typed(Audit,'逐条检查证据是否直接支持结论的事实、数字、比较方向和作者归属。'
-        '任何缺失、跨数据集比较或错位表格都应拒绝，并给出补查词。仅返回原编号。',rows,2000)
+    payload=rows
+    instruction='逐条检查证据是否直接支持结论的事实、数字、比较方向和作者归属。' \
+                '任何缺失、跨数据集比较或错位表格都应拒绝，并给出补查词。仅返回原编号。'
+    packed_mode=_packed_evidence_enabled()
+    if packed_mode:
+        payload=evidence_packet.audit_packet(checked,evidence).payload
+        instruction+=' claims 中的 refs 对应共享 evidence 对象的键；逐条核对所引用的完整证据。'
+        ctx.log('证据上下文',f'复核 JSON UTF-8 字节（非 token）：{evidence_packet.size(rows)} → {evidence_packet.size(payload)}')
+    audit=ctx.typed(Audit,instruction,payload,2000)
+    if packed_mode and any(not 0<=i<len(rows) for i in [*audit.passed,*(v.index for v in audit.issues)]):
+        raise ValueError('模型返回了未知的核查编号')
     issues={v.index:v for v in audit.issues if 0<=v.index<len(rows)}
     passed={i for i in audit.passed if 0<=i<len(rows)}-set(issues)
     return [r for i,r in enumerate(checked) if i in passed],[
@@ -475,6 +513,8 @@ def delete_checkpoint(ident,path):
     with SqliteSaver.from_conn_string(str(path)) as saver:saver.delete_thread(ident)
 
 class QAState(TypedDict,total=False):
+    comparison:dict
+    searches:list[dict]
     question:str
     keys:list[str]
     plan:dict
@@ -568,22 +608,35 @@ def _qa_finish(s,ctx):
     return dict(warning=warning)
 
 def run_qa(question,keys,prior,body,config):
-    ctx=Context(config,max_calls=8)
+    comparing=body.get('compareConditions') is True
+    ctx=Context(None if comparing else config,max_calls=8)
     graph=StateGraph(QAState)
     for name,fn in [('retrieve',_qa_retrieve),('generate',_qa_generate),('audit',_qa_audit),
                     ('reflect',_qa_reflect),('finish',_qa_finish)]:
         graph.add_node(name,ctx.node(lambda state,fn=fn:fn(state,ctx)))
-    graph.add_edge(START,'retrieve');graph.add_edge('retrieve','generate')
+    if comparing:
+        for name in ('initial','inspect','target','report'):
+            graph.add_node(name,ctx.node(getattr(comparison,name)))
+        graph.add_edge(START,'initial')
+        graph.add_edge('initial','inspect')
+        graph.add_conditional_edges('inspect',comparison.route,{'target':'target','report':'report'})
+        graph.add_edge('target','inspect')
+        graph.add_edge('report',END)
+    else:
+        graph.add_edge(START,'retrieve')
+    graph.add_edge('retrieve','generate')
     graph.add_edge('generate','audit')
     graph.add_conditional_edges('audit',_qa_after,{'reflect':'reflect','finish':'finish'})
     graph.add_edge('reflect','generate');graph.add_edge('finish',END)
-    plan=question_plan(question,prior)
+    plan=question_plan(question,[] if comparing else prior)
     mapping=graph.compile().invoke(dict(question=question,keys=keys,plan=plan,model=body.get('model') is True,
                  retry=body.get('retry') is True,supplementAllowed=body.get('supplement') is True),
                  {'recursion_limit':32})
     accepted=mapping.get('accepted',[])
     supplement=mapping.get('supplement','')
-    return dict(mode=config.model if accepted or supplement else '本地检索',refs=mapping['refs'],answer=accepted,
+    extra={'comparison':mapping['comparison']} if comparing else {}
+    mode='条件核对 · 本地' if comparing else config.model if accepted or supplement else '本地检索'
+    return dict(**extra,mode=mode,refs=mapping['refs'],answer=accepted,
                 warning=mapping.get('warning',''),supplement=supplement,rounds=mapping['rounds'],
                 calls=ctx.meter.get('calls',0),audited=mapping.get('audited',False),
                 reflection=mapping.get('lastReflection',''),
